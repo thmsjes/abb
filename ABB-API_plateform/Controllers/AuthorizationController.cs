@@ -51,7 +51,15 @@ namespace ABB_API_plateform.Controllers
         [HttpPost("login")]
         public async Task<LoginResponseDTO> Login([FromBody] LoginRequestDTO request)
         {
-            return await _authentication.LoginUser(request);
+            try
+            {
+                return await _authentication.LoginUser(request);
+            }
+            catch (Exception ex)
+            {
+                _logging.LogToFile($"Error during login: {ex.Message}");
+                throw;
+            }
         }
 
 

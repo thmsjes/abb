@@ -33,7 +33,7 @@ namespace Abb.Data
             {
                 const string sql = @"
                     SELECT [Id], [Event], [StartDate], [EndDate], [PropertyId], 
-                           [DateTimeInserted], [Completed], [UserId]
+                           [DateTimeInserted], [Completed], [UserId], [ReservationId]
                     FROM [ABB].[dbo].[CalendarEvents]
                     WHERE [PropertyId] = @PropertyId
                     ORDER BY [StartDate] ASC";
@@ -62,7 +62,7 @@ namespace Abb.Data
             {
                 const string sql = @"
                     SELECT [Id], [Event], [StartDate], [EndDate], [PropertyId], 
-                           [DateTimeInserted], [Completed], [UserId]
+                           [DateTimeInserted], [Completed], [UserId], [ReservationId]
                     FROM [ABB].[dbo].[CalendarEvents]
                     WHERE [Id] = @Id";
 
@@ -89,9 +89,9 @@ namespace Abb.Data
             {
                 const string sql = @"
                     INSERT INTO [ABB].[dbo].[CalendarEvents] 
-                        ([Event], [StartDate], [EndDate], [PropertyId], [DateTimeInserted], [Completed], [UserId])
+                        ([Event], [StartDate], [EndDate], [PropertyId], [DateTimeInserted], [Completed], [UserId], [ReservationId])
                     VALUES 
-                        (@Event, @StartDate, @EndDate, @PropertyId, @DateTimeInserted, @Completed, @UserId);
+                        (@Event, @StartDate, @EndDate, @PropertyId, @DateTimeInserted, @Completed, @UserId, @ReservationId);
                     SELECT CAST(SCOPE_IDENTITY() as int);";
 
                 using (IDbConnection db = new SqlConnection(_connectionString))
@@ -107,7 +107,8 @@ namespace Abb.Data
                         request.PropertyId,
                         DateTimeInserted = dateTimeInserted,
                         request.Completed,
-                        request.UserId
+                        request.UserId,
+                        request.ReservationId
                     });
 
                     if (id > 0)
@@ -167,6 +168,7 @@ namespace Abb.Data
                         [PropertyId] = @PropertyId,
                         [Completed] = @Completed,
                         [UserId] = @UserId,
+                        [ReservationId] = @ReservationId,
                         [DateTimeInserted] = @DateTimeInserted
                     WHERE [Id] = @Id";
 
@@ -183,6 +185,7 @@ namespace Abb.Data
                         request.PropertyId,
                         request.Completed,
                         request.UserId,
+                        request.ReservationId,
                         DateTimeInserted = dateTimeInserted
                     });
 

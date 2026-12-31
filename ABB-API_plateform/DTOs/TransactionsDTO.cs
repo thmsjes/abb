@@ -9,6 +9,21 @@
             public DateOnly Date { get; set; }
             public string Category { get; set; }
             public int PropertyId { get; set; }
+            public bool? Expense { get; set; } = true;
+            public bool? Payment { get; set; } = false;
+        }
+
+        public class UpdateExpenseRequestDTO
+        {
+            public int Id { get; set; }
+            public string Description { get; set; }
+            public decimal? Amount { get; set; }
+            public DateOnly Date { get; set; }
+            public string? Category { get; set; }
+            public int PropertyId { get; set; }
+            public bool? Expense { get; set; } = true;
+            public bool? Payment { get; set; } = false;
+            public IFormFile? File { get; set; } = null!;
         }
 
         public class TransactionResponseDTO
@@ -37,9 +52,13 @@
             public string Description { get; set; }
             public decimal Amount { get; set; }
             public DateOnly Date { get; set; }
+            public DateOnly DateAdded { get; set; }
             public string Category { get; set; }
             public int Id { get; set; }
             public int PropertyId { get; set; }
+            public bool? Expense { get; set; }
+            public bool? Payment { get; set; }
+
         }
 
         // ⭐ NEW: Mileage DTOs
@@ -67,6 +86,12 @@
             public bool IsSuccess { get; set; }
             public string Message { get; set; }
             public List<MileageDetail> Mileages { get; set; } = new List<MileageDetail>();
+        }
+
+        public class GetExpenseByIdResponseDto
+        {
+            public ExpenseDetail? Expense { get; set; }
+            public string? ImageUrl { get; set; }
         }
     }
 }

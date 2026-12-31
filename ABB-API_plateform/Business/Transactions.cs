@@ -1,11 +1,10 @@
 ﻿using ABB_API_plateform.Business;
-using BCrypt.Net;
 using Dapper;
 using Microsoft.Data.SqlClient;
-using System.ComponentModel;
 using System.Data;
 using System.Text;
 using static Abb.DTOs.TransactionsDTO;
+using static ABB_API_plateform.DTOs.ImagesDTOs;
 
 namespace Abb.Business
 {
@@ -17,6 +16,9 @@ namespace Abb.Business
         Task<GetMileageResponseDTO> GetMileageByPropertyId(int propertyId);
         Task<TransactionResponseDTO> CreateMileage(CreateMileageRequestDTO request);
         Task<TransactionResponseDTO> DeleteMileage(int mileageId);
+        Task<GetExpenseByIdResponseDto?> GetExpenseDetailById(int id);
+        Task<bool> UpdateExpenseById(UpdateExpenseRequestDTO request);
+        Task<string?> GetImageUrlByPropertyIdAndDescription(int propertyId, string? name);
     }
 
     public class TransactionsService : ITransactions
@@ -24,22 +26,27 @@ namespace Abb.Business
         private readonly string _connectionString;
         private readonly IConfiguration _configuration;
         private readonly ILogging _logging;
+        private readonly IImageService _imageService;
 
-        public TransactionsService(IConfiguration configuration, ILogging logging)
+        public TransactionsService(
+            IConfiguration configuration,
+            ILogging logging,
+            IImageService imageService)
         {
             _connectionString = configuration.GetConnectionString("DefaultConnection")
                 ?? throw new ArgumentNullException(nameof(configuration));
             _configuration = configuration;
             _logging = logging;
+            _imageService = imageService;
         }
 
         public async Task<TransactionResponseDTO> RegisterExpense(ExpenseRequestDTO request)
         {
             const string sql = @"
                 INSERT INTO [Transactions] 
-                    ([Description], [Amount], [DateAdded], [Category], [PropertyId]) 
+                    ([Description], [Amount], [DateAdded], [Category], [PropertyId], [Expense], [Payment]) 
                 VALUES 
-                    (@Description, @Amount, @Date, @Category, @PropertyId)";
+                    (@Description, @Amount, @Date, @Category, @PropertyId, @Expense, @Payment)";
 
             using (IDbConnection db = new SqlConnection(_connectionString))
             {
@@ -79,7 +86,7 @@ namespace Abb.Business
         public async Task<GetExpenseResponseDTO> GetExpenseByAttributes(GetExpenseByAttributesRequestDTO request)
         {
             StringBuilder sql = new StringBuilder(@"
-                SELECT [Id], [Description], [Amount], [DateAdded], [Category], [PropertyId] 
+                SELECT [Id], [Description], [Amount], [DateAdded], [Category], [Expense], [Payment], [PropertyId]
                 FROM [Transactions] 
                 WHERE 1=1 ");
 
@@ -100,12 +107,27 @@ namespace Abb.Business
                 try
                 {
                     var results = await db.QueryAsync<ExpenseDetail>(sql.ToString(), request);
+                    var expenses = new List<ExpenseDetail>();
+                    foreach (var expense in results)
+                    {
+                        var amount = NormalizeSignedAmount(expense.Amount, expense.Expense, expense.Payment);
+
+                        expenses.Add(new ExpenseDetail
+                        {
+                            Id = expense.Id,
+                            Description = expense.Description,
+                            Amount = amount,
+                            Date = expense.DateAdded,
+                            Category = expense.Category,
+                            PropertyId = expense.PropertyId
+                        });
+                    }
 
                     return new GetExpenseResponseDTO
                     {
                         IsSuccess = true,
                         Message = $"Retrieved {results.Count()} expense(s)",
-                        Expenses = results.ToList()
+                        Expenses = expenses
                     };
                 }
                 catch (SqlException sqlEx)
@@ -128,6 +150,141 @@ namespace Abb.Business
                         Expenses = new List<ExpenseDetail>()
                     };
                 }
+            }
+        }
+
+        public async Task<GetExpenseByIdResponseDto?> GetExpenseDetailById(int id)
+        {
+            var response = new GetExpenseByIdResponseDto();
+
+            try
+            {
+                const string sql = @"
+                    SELECT
+                        [Id],
+                        [Description],
+                        [Amount],
+                        [DateAdded],
+                        [Category],
+                        [Expense],
+                        [Payment],
+                        [PropertyId]
+                    FROM [Transactions]
+                    WHERE [Id] = @Id;";
+
+                using IDbConnection db = new SqlConnection(_connectionString);
+                var expenseDetail = await db.QuerySingleOrDefaultAsync<ExpenseDetail>(
+                    sql,
+                    new { Id = id });
+
+                if (expenseDetail is null)
+                {
+                    return null;
+                }
+
+                string? imageUrl = null;
+                if (expenseDetail.PropertyId > 0 && !string.IsNullOrWhiteSpace(expenseDetail.Description))
+                {
+                    imageUrl = await GetImageUrlByPropertyIdAndDescription(
+                        expenseDetail.PropertyId,
+                        expenseDetail.Description);
+                }
+
+                response.Expense = expenseDetail;
+                response.ImageUrl = imageUrl;
+
+                return response;
+            }
+            catch (Exception ex)
+            {
+                _logging.LogToFile($"GetExpenseDetailById Exception - Error: {ex.Message}");
+                return null;
+            }
+        }
+
+        public async Task<bool> UpdateExpenseById(UpdateExpenseRequestDTO request)
+        {
+            try
+            {
+                if (request is null || request.Id <= 0)
+                {
+                    return false;
+                }
+
+                // 1. Verify the transaction exists first
+                var existing = await GetExpenseDetailById(request.Id);
+                if (existing is null)
+                {
+                    return false;
+                }
+
+                // 2. Upload or replace image if a new file was supplied
+                if (request.File is not null)
+                {
+                    var imageType = request.Payment == true
+                        ? "Payment"
+                        : request.Expense == true
+                            ? "Expense"
+                            : existing.Expense?.Payment == true
+                                ? "Payment"
+                                : "Expense";
+
+                    var uploadRequest = new UploadImageRequest
+                    {
+                        File = request.File,
+                        Name = request.Description,
+                        ImageType = imageType,
+                        PropertyId = request.PropertyId,
+                        ImageGuid = Guid.NewGuid()
+                    };
+
+                    var existingImage = await GetExistingImageRecordAsync(
+                        existing.Expense?.PropertyId ?? request.PropertyId,
+                        existing.Expense?.Description);
+
+                    ImageUploadResult imageResult = existingImage is not null
+                        ? await _imageService.ReplaceAsync(existingImage.ImageGuid, uploadRequest)
+                        : await _imageService.UploadAsync(uploadRequest);
+
+                    if (!imageResult.Success)
+                    {
+                        _logging.LogToFile($"UpdateExpenseById Image Error: {imageResult.Error}");
+                        return false;
+                    }
+                }
+
+                // 3. Update only fields that were supplied (coalescing nullable fields to existing values)
+                const string sql = @"
+                    UPDATE [Transactions]
+                    SET
+                        [Description] = @Description,
+                        [Amount]      = COALESCE(@Amount, [Amount]),
+                        [DateAdded]   = @DateAdded,
+                        [Category]    = COALESCE(@Category, [Category]),
+                        [PropertyId]  = @PropertyId,
+                        [Expense]     = COALESCE(@Expense, [Expense]),
+                        [Payment]     = COALESCE(@Payment, [Payment])
+                    WHERE [Id] = @Id;";
+
+                using IDbConnection db = new SqlConnection(_connectionString);
+                var rowsAffected = await db.ExecuteAsync(sql, new
+                {
+                    Id = request.Id,
+                    Description = request.Description,
+                    Amount = request.Amount,
+                    DateAdded = request.Date.ToDateTime(TimeOnly.MinValue),
+                    Category = request.Category,
+                    PropertyId = request.PropertyId,
+                    Expense = request.Expense,
+                    Payment = request.Payment
+                });
+
+                return rowsAffected > 0;
+            }
+            catch (Exception ex)
+            {
+                _logging.LogToFile($"UpdateExpenseById Exception - Error: {ex.Message}");
+                return false;
             }
         }
 
@@ -184,7 +341,6 @@ namespace Abb.Business
             }
         }
 
-        // ⭐ NEW: Get Mileage by Property ID
         public async Task<GetMileageResponseDTO> GetMileageByPropertyId(int propertyId)
         {
             try
@@ -229,7 +385,6 @@ namespace Abb.Business
             }
         }
 
-        // ⭐ NEW: Create Mileage
         public async Task<TransactionResponseDTO> CreateMileage(CreateMileageRequestDTO request)
         {
             try
@@ -298,7 +453,6 @@ namespace Abb.Business
             }
         }
 
-        // ⭐ NEW: Delete Mileage
         public async Task<TransactionResponseDTO> DeleteMileage(int mileageId)
         {
             try
@@ -350,6 +504,72 @@ namespace Abb.Business
                     Message = $"An error occurred: {ex.Message}"
                 };
             }
+        }
+
+        static decimal NormalizeSignedAmount(decimal amount, bool? isExpense, bool? isPayment)
+        {
+            var absAmount = Math.Abs(amount);
+            var expense = isExpense == true;
+            var payment = isPayment == true;
+
+            // Expense only -> negative; everything else (payment only, both true, both false/null) -> positive
+            return (expense && !payment) ? -absAmount : absAmount;
+        }
+
+        public async Task<string?> GetImageUrlByPropertyIdAndDescription(int propertyId, string? name)
+        {
+            try
+            {
+                if (propertyId <= 0 || string.IsNullOrWhiteSpace(name))
+                {
+                    return null;
+                }
+
+                const string sql = @"
+                    SELECT TOP (1) [ImageUrl]
+                    FROM [ABB].[dbo].[Images]
+                    WHERE [PropertyId] = @PropertyId
+                      AND [Name] = @Name
+                    ORDER BY [CreatedAt] DESC, [Id] DESC;";
+
+                using IDbConnection db = new SqlConnection(_connectionString);
+                return await db.QueryFirstOrDefaultAsync<string?>(
+                    sql,
+                    new { PropertyId = propertyId, Name = name });
+            }
+            catch (Exception ex)
+            {
+                _logging.LogToFile($"GetImageUrlByPropertyIdAndDescription Exception - Error: {ex.Message}");
+                return null;
+            }
+        }
+
+        private async Task<ImageRecord?> GetExistingImageRecordAsync(int propertyId, string? name)
+        {
+            if (propertyId <= 0 || string.IsNullOrWhiteSpace(name))
+                return null;
+
+            const string sql = @"
+                SELECT TOP (1)
+                    [Id],
+                    [ImageGuid],
+                    [PropertyId],
+                    [Name],
+                    [ImageType],
+                    [ContentType],
+                    [Extension],
+                    [FilePath],
+                    [ImageUrl],
+                    [CreatedAt]
+                FROM [ABB].[dbo].[Images]
+                WHERE [PropertyId] = @PropertyId
+                  AND [Name] = @Name
+                ORDER BY [CreatedAt] DESC, [Id] DESC;";
+
+            using IDbConnection db = new SqlConnection(_connectionString);
+            return await db.QueryFirstOrDefaultAsync<ImageRecord>(
+                sql,
+                new { PropertyId = propertyId, Name = name });
         }
     }
 }

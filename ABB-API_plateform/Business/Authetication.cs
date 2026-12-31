@@ -50,10 +50,10 @@ namespace Abb.Business
                 : null;
 
             string sql = "INSERT INTO Users (Username, HashedPassword, Access, LastLogin, Email, PhoneNumber, " +
-                         "ConfirmationNumber, Company, Address, City, State, Zip, Notes, FirstName, LastName) " +
+                         "ConfirmationNumber, Company, Address, City, State, Zip, Notes, PropertyId, FirstName, LastName) " +
                          "OUTPUT INSERTED.Id " +
                          "VALUES (@username, @hash, @access, @lastLogin, @Email, @PhoneNumber, @ConfirmationNumber, " +
-                         "@Company, @Address, @City, @State, @Zip, @Notes, @FirstName, @LastName)";
+                         "@Company, @Address, @City, @State, @Zip, @Notes, @PropertyId, @FirstName, @LastName)";
 
             int access = request.Admin ? 1 : request.Cleaner ? 2 : request.Maintenance ? 3 : 4;
             DateTime lastLogin = DateTime.Now;
@@ -81,6 +81,7 @@ namespace Abb.Business
                         cmd.Parameters.AddWithValue("@State", (object)request.State ?? DBNull.Value);
                         cmd.Parameters.AddWithValue("@Zip", (object)request.Zip ?? DBNull.Value);
                         cmd.Parameters.AddWithValue("@Notes", (object)request.Notes ?? DBNull.Value);
+                        cmd.Parameters.AddWithValue("@PropertyId", request.PropertyId);
                         cmd.Parameters.AddWithValue("@FirstName", (object)request.FirstName ?? DBNull.Value);
                         cmd.Parameters.AddWithValue("@LastName", (object)request.LastName ?? DBNull.Value);
 

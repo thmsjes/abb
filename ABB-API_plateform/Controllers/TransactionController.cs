@@ -37,6 +37,62 @@ namespace ABB_API_plateform.Controllers
             return await _transactions.GetExpenseByAttributes(request);
         }
 
+        [HttpGet("getExpense/{expenseId}")]
+        public async Task<IActionResult> GetExpenseById(int expenseId)
+        {
+            try
+            {
+                var expense = await _transactions.GetExpenseDetailById(expenseId);
+                if (expense == null)
+                {
+                    return NotFound(new TransactionResponseDTO
+                    {
+                        IsSuccess = false,
+                        Message = "Expense not found"
+                    });
+                }
+
+                return Ok(expense);
+            }
+            catch (Exception ex)
+            {
+                _logging.LogToFile($"CONTROLLER EXCEPTION in GetExpenseById: {ex.Message}");
+                return StatusCode(500, new TransactionResponseDTO
+                {
+                    IsSuccess = false,
+                    Message = $"Server error: {ex.Message}"
+                });
+            }
+        }
+
+        [HttpGet("getImageUrl/{propertyId}/{description}")]
+        public async Task<IActionResult> GetImageUrl(int propertyId, string description)
+        {
+            try
+            {
+                var imageUrl = await _transactions.GetImageUrlByPropertyIdAndDescription(propertyId, description);
+                if (string.IsNullOrEmpty(imageUrl))
+                {
+                    return NotFound(new TransactionResponseDTO
+                    {
+                        IsSuccess = false,
+                        Message = "Image URL not found"
+                    });
+                }
+
+                return Ok(new { ImageUrl = imageUrl });
+            }
+            catch (Exception ex)
+            {
+                _logging.LogToFile($"CONTROLLER EXCEPTION in GetImageUrl: {ex.Message}");
+                return StatusCode(500, new TransactionResponseDTO
+                {
+                    IsSuccess = false,
+                    Message = $"Server error: {ex.Message}"
+                });
+            }
+        }
+
         [HttpDelete("deleteExpense/{expenseId}")] 
         public async Task<IActionResult> DeleteExpense(int expenseId)
         {

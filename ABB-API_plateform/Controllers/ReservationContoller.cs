@@ -71,7 +71,7 @@ namespace ABB_API_plateform.Controllers
         }
 
         [HttpPut("updateReservation")]
-        public async Task<TransactionResponseDTO> UpdateReservation([FromBody] CreateReservationRequestDTO request)
+        public async Task<TransactionResponseDTO> UpdateReservation([FromBody] UpdateReservationRequestDTO request)
         {
             return await _reservations.UpdateReservation(request);
         }

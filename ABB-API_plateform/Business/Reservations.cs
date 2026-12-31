@@ -9,7 +9,7 @@ namespace Abb.Business
         Task<List<GetReservationResponseDTO>> GetAllReservationsByPropertyId(int propertyId);
         Task<GetReservationResponseDTO> GetReservationByNumber(string reservationNumber);
         Task<TransactionResponseDTO> CreateReservation(CreateReservationRequestDTO request);
-        Task<TransactionResponseDTO> UpdateReservation(CreateReservationRequestDTO request);
+        Task<TransactionResponseDTO> UpdateReservation(UpdateReservationRequestDTO request);
         Task<TransactionResponseDTO> DeleteReservation(int id);
     }
     
@@ -41,20 +41,28 @@ namespace Abb.Business
             
             if (exists)
             {
-                return await UpdateReservation(request);
+                return await UpdateReservation(new UpdateReservationRequestDTO
+                {
+                    ConfirmationNumber = request.ConfirmationNumber,
+                    CustomerId = request.CustomerId,
+                    PropertyId = request.PropertyId,
+                    StaffId = request.StaffId,
+                    CheckInDate = request.CheckInDate,
+                    CheckoutDate = request.CheckoutDate,
+                    LockCode = request.LockCode,
+                    ReservationFrom = request.ReservationFrom,
+                    CleaningDateTime = request.CleaningDateTime,
+                    GuestCount = request.GuestCount,
+                    Dogs = request.Dogs
+                });
             }
-            
+
             return await reservationClass.CreateReservation(request);
         }
 
-        public async Task<TransactionResponseDTO> UpdateReservation(CreateReservationRequestDTO request)
+        public async Task<TransactionResponseDTO> UpdateReservation(UpdateReservationRequestDTO request)
         {
-            // Update reservation
-            var updateResult = await reservationClass.UpdateReservationByNumber(request);
-
-            // TODO: Update User if needed
-
-            return updateResult;  // ⭐ Return actual result
+            return await reservationClass.UpdateReservationByNumber(request);
         }
 
         public async Task<TransactionResponseDTO> DeleteReservation(int id)

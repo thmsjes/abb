@@ -9,6 +9,7 @@ namespace Abb.DTOs
             public DateTime EndDate { get; set; }
             public int PropertyId { get; set; }
             public int UserId { get; set; }
+            public int? ReservationId { get; set; }
             public bool Completed { get; set; } = false;
             public DateTime? DateTimeInserted { get; set; }  // Optional, defaults to now if not provided
         }
@@ -21,6 +22,7 @@ namespace Abb.DTOs
             public DateTime EndDate { get; set; }
             public int PropertyId { get; set; }
             public int UserId { get; set; }
+            public int? ReservationId { get; set; }
             public bool Completed { get; set; }
             public DateTime? DateTimeInserted { get; set; }
         }
@@ -35,6 +37,7 @@ namespace Abb.DTOs
             public DateTime DateTimeInserted { get; set; }
             public bool Completed { get; set; }
             public int UserId { get; set; }
+            public int? ReservationId { get; set; }
         }
 
         public class EventResponseDTO

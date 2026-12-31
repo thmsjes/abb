@@ -16,7 +16,7 @@ namespace Abb.Data
         Task<GetReservationResponseDTO> GetReservationByNumber(string confirmationNumber);
         Task<List<GetReservationResponseDTO>> GetAllReservationsByPropertyId(int propertyId);
         Task<TransactionResponseDTO> CreateReservation(CreateReservationRequestDTO request);
-        Task<TransactionResponseDTO> UpdateReservationByNumber(CreateReservationRequestDTO request);
+        Task<TransactionResponseDTO> UpdateReservationByNumber(UpdateReservationRequestDTO request);
         Task<TransactionResponseDTO> DeleteReservation(int id);
     }
     
@@ -230,39 +230,51 @@ namespace Abb.Data
             }
         }
 
-        public async Task<TransactionResponseDTO> UpdateReservationByNumber(CreateReservationRequestDTO request)
+        public async Task<TransactionResponseDTO> UpdateReservationByNumber(UpdateReservationRequestDTO request)
         {
-            try 
-            { 
-                var response = new TransactionResponseDTO();
-
-                const string sql = @"UPDATE [Reservations]
-                    SET 
-                        [CustomerId] = @CustomerId,
-                        [PropertyId] = @PropertyId,
-                        [CheckInDate] = @CheckInDate,
-                        [CheckoutDate] = @CheckoutDate,
-                        [LockCode] = @LockCode,
-                        [StaffId] = @StaffId,
-                        [CleaningDateTime] = @CleaningDateTime,
-                        [GuestCount] = @GuestCount,
-                        [Dogs] = @Dogs,
-                        [ReservationFrom] = @ReservationFrom
-                    WHERE [ConfirmationNumber] = @ConfirmationNumber;";
-                    
-                using (IDbConnection db = new SqlConnection(_connectionString))
+            if (string.IsNullOrWhiteSpace(request?.ConfirmationNumber))
+            {
+                return new TransactionResponseDTO
                 {
-                    int rowsAffected = await db.ExecuteAsync(sql, request);
-                    if (rowsAffected > 0)
-                    {
-                        response.IsSuccess = true;
-                        response.Message = "Reservation updated successfully";
-                        return response;
-                    }
-                    response.IsSuccess = false;
-                    response.Message = $"Reservation not found: {request.ConfirmationNumber}";
-                    return response;
-                }
+                    IsSuccess = false,
+                    Message = "ConfirmationNumber is required"
+                };
+            }
+
+            var updates = new List<string>();
+            var parameters = new DynamicParameters();
+
+            if (request.HasCustomerId) { updates.Add("[CustomerId] = @CustomerId"); parameters.Add("CustomerId", request.CustomerId); }
+            if (request.HasPropertyId) { updates.Add("[PropertyId] = @PropertyId"); parameters.Add("PropertyId", request.PropertyId); }
+            if (request.HasCheckInDate) { updates.Add("[CheckInDate] = @CheckInDate"); parameters.Add("CheckInDate", request.CheckInDate); }
+            if (request.HasCheckoutDate) { updates.Add("[CheckoutDate] = @CheckoutDate"); parameters.Add("CheckoutDate", request.CheckoutDate); }
+            if (request.HasLockCode) { updates.Add("[LockCode] = @LockCode"); parameters.Add("LockCode", request.LockCode); }
+            if (request.HasStaffId) { updates.Add("[StaffId] = @StaffId"); parameters.Add("StaffId", request.StaffId); }
+            if (request.HasCleaningDateTime) { updates.Add("[CleaningDateTime] = @CleaningDateTime"); parameters.Add("CleaningDateTime", request.CleaningDateTime); }
+            if (request.HasGuestCount) { updates.Add("[GuestCount] = @GuestCount"); parameters.Add("GuestCount", request.GuestCount); }
+            if (request.HasDogs) { updates.Add("[Dogs] = @Dogs"); parameters.Add("Dogs", request.Dogs); }
+            if (request.HasReservationFrom) { updates.Add("[ReservationFrom] = @ReservationFrom"); parameters.Add("ReservationFrom", request.ReservationFrom); }
+
+            if (updates.Count == 0)
+            {
+                return new TransactionResponseDTO
+                {
+                    IsSuccess = false,
+                    Message = "No fields were provided to update"
+                };
+            }
+
+            parameters.Add("ConfirmationNumber", request.ConfirmationNumber);
+            var sql = $"UPDATE [Reservations] SET {string.Join(", ", updates)} WHERE [ConfirmationNumber] = @ConfirmationNumber;";
+
+            try
+            {
+                using IDbConnection db = new SqlConnection(_connectionString);
+                int rowsAffected = await db.ExecuteAsync(sql, parameters);
+
+                return rowsAffected > 0
+                    ? new TransactionResponseDTO { IsSuccess = true, Message = "Reservation updated successfully" }
+                    : new TransactionResponseDTO { IsSuccess = false, Message = $"Reservation not found: {request.ConfirmationNumber}" };
             }
             catch (SqlException sqlEx)
             {
@@ -272,23 +284,14 @@ namespace Abb.Data
                     515 => "Required field is missing or NULL",
                     _ => $"Database error ({sqlEx.Number}): {sqlEx.Message}"
                 };
-                
-                _logging.LogToFile($"SQL Error in UpdateReservationByNumber - ConfirmationNumber: {request.ConfirmationNumber}, Error: {sqlEx.Number} - {sqlEx.Message}");
-                
-                return new TransactionResponseDTO
-                {
-                    IsSuccess = false,
-                    Message = errorMessage
-                };
+
+                _logging.LogToFile($"SQL Error in partial UpdateReservationByNumber - ConfirmationNumber: {request.ConfirmationNumber}, Error: {sqlEx.Number} - {sqlEx.Message}");
+                return new TransactionResponseDTO { IsSuccess = false, Message = errorMessage };
             }
             catch (Exception ex)
             {
-                _logging.LogToFile($"UpdateReservationByNumber Exception - ConfirmationNumber: {request.ConfirmationNumber}, Error: {ex.Message}");
-                return new TransactionResponseDTO
-                {
-                    IsSuccess = false,
-                    Message = $"An error occurred: {ex.Message}"
-                };
+                _logging.LogToFile($"Partial UpdateReservationByNumber Exception - ConfirmationNumber: {request.ConfirmationNumber}, Error: {ex.Message}");
+                return new TransactionResponseDTO { IsSuccess = false, Message = $"An error occurred: {ex.Message}" };
             }
         }
 
